@@ -160,6 +160,39 @@ func TestInitGitignoreFailureLeavesNoProjectFiles(t *testing.T) {
 	}
 }
 
+func TestInitTreatsAnchoredAndRecursiveLockRulesAsIgnored(t *testing.T) {
+	for _, rule := range []string{"/*.jsonc.lock", "**/*.jsonc.lock"} {
+		content := "dist/\n" + rule + "\n"
+		dir, result := runInitJSON(t, func(dir string) {
+			if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if result["gitignore"] != "unchanged" {
+			t.Errorf("%s: gitignore = %v, want unchanged", rule, result["gitignore"])
+		}
+		if got := readGitignore(t, dir); got != content {
+			t.Errorf("%s: .gitignore changed:\n%q", rule, got)
+		}
+	}
+}
+
+func TestInitAppendsWhenExistingPatternEndsInATab(t *testing.T) {
+	// Git keeps a trailing tab as part of the pattern, so it does not match the lock file.
+	const content = "dist/\n*.jsonc.lock\t\n"
+	dir, result := runInitJSON(t, func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if result["gitignore"] != "updated" {
+		t.Errorf("gitignore = %v, want updated", result["gitignore"])
+	}
+	if got := readGitignore(t, dir); !strings.HasSuffix(got, "\n*.jsonc.lock\n") {
+		t.Errorf("rule not appended:\n%q", got)
+	}
+}
+
 func TestLockIgnorePatternSparesWorkspaceLock(t *testing.T) {
 	for name, want := range map[string]bool{
 		"architecture.jsonc.lock": true,  // model lock (internal/model/lock.go)

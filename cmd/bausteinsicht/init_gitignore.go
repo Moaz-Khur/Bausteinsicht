@@ -18,14 +18,15 @@ const (
 
 // lockIsIgnored reports whether the .gitignore content already ignores the model
 // lock file. Git ignores trailing spaces but keeps leading ones as part of the
-// pattern, so only trailing whitespace is trimmed. A later "!" rule that
+// pattern and a trailing tab is kept, so only trailing spaces are trimmed. A later "!" rule that
 // re-includes the lock file undoes the ignore, so it counts as not ignored.
 func lockIsIgnored(content string) bool {
 	ignored := false
 	for _, line := range strings.Split(content, "\n") {
-		line = strings.TrimRight(line, " \t\r")
+		// Git strips trailing spaces but keeps a trailing tab as part of the pattern.
+		line = strings.TrimRight(strings.TrimSuffix(line, "\r"), " ")
 		switch {
-		case line == lockIgnorePattern:
+		case line == lockIgnorePattern || line == "/"+lockIgnorePattern || line == "**/"+lockIgnorePattern:
 			ignored = true
 		case strings.HasPrefix(line, "!") && (strings.Contains(line, ".jsonc.lock") || strings.Contains(line, "*.lock")):
 			ignored = false
