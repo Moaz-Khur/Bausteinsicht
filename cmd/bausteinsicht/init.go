@@ -47,6 +47,13 @@ func runInit(cmd *cobra.Command, _ []string) error {
 		}
 	}
 
+	// Keep the model lock file out of version control (#869). This runs before
+	// any project file is written, so a failure here can simply be retried.
+	gitignore, err := ensureLockIgnored(gitignoreFile)
+	if err != nil {
+		return exitWithCode(err, 2)
+	}
+
 	// Write sample model.
 	if err := os.WriteFile(defaultModelFile, templates.SampleModel, 0600); err != nil {
 		return exitWithCode(fmt.Errorf("writing %s: %w", defaultModelFile, err), 2)
@@ -115,12 +122,6 @@ func runInit(cmd *cobra.Command, _ []string) error {
 	}
 	if err := bsync.SaveState(defaultSyncState, state); err != nil {
 		return exitWithCode(fmt.Errorf("writing %s: %w", defaultSyncState, err), 2)
-	}
-
-	// Keep the model lock file out of version control (#869).
-	gitignore, err := ensureLockIgnored(gitignoreFile)
-	if err != nil {
-		return exitWithCode(err, 2)
 	}
 
 	// Output result.

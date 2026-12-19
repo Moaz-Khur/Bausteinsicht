@@ -91,7 +91,7 @@ func TestInitExtendsExistingGitignore(t *testing.T) {
 }
 
 func TestInitLeavesGitignoreThatAlreadyIgnoresLocks(t *testing.T) {
-	const content = "dist/\n  *.jsonc.lock  \n"
+	const content = "dist/\n*.jsonc.lock  \n"
 	dir, result := runInitJSON(t, func(dir string) {
 		if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
@@ -102,6 +102,61 @@ func TestInitLeavesGitignoreThatAlreadyIgnoresLocks(t *testing.T) {
 	}
 	if got := readGitignore(t, dir); got != content {
 		t.Errorf(".gitignore changed:\n%q\nwant\n%q", got, content)
+	}
+}
+
+func TestInitAppendsWhenExistingPatternHasLeadingSpaces(t *testing.T) {
+	// Git keeps leading spaces as part of the pattern, so "  *.jsonc.lock" ignores nothing.
+	const content = "dist/\n  *.jsonc.lock\n"
+	dir, result := runInitJSON(t, func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if result["gitignore"] != "updated" {
+		t.Errorf("gitignore = %v, want updated", result["gitignore"])
+	}
+	if got := readGitignore(t, dir); !strings.HasSuffix(got, "\n*.jsonc.lock\n") {
+		t.Errorf("rule not appended:\n%q", got)
+	}
+}
+
+func TestInitAppendsWhenLaterRuleReincludesLock(t *testing.T) {
+	const content = "*.jsonc.lock\n!architecture.jsonc.lock\n"
+	dir, result := runInitJSON(t, func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if result["gitignore"] != "updated" {
+		t.Errorf("gitignore = %v, want updated", result["gitignore"])
+	}
+	if got := readGitignore(t, dir); !strings.HasSuffix(got, "*.jsonc.lock\n") || got == content {
+		t.Errorf("rule not appended after the exception:\n%q", got)
+	}
+}
+
+func TestInitGitignoreFailureLeavesNoProjectFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, ".gitignore"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	origDir, _ := os.Getwd()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origDir) })
+	cmd := NewRootCmd()
+	cmd.SetArgs([]string{"init"})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("init succeeded although .gitignore is a directory")
+	}
+	for _, name := range []string{defaultModelFile, defaultDrawioFile, defaultTemplFile, defaultSyncState} {
+		if _, err := os.Stat(name); err == nil {
+			t.Errorf("%s was written before the .gitignore step failed", name)
+		}
 	}
 }
 

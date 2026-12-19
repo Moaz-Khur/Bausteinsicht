@@ -16,6 +16,24 @@ const (
 	lockIgnoreComment = "# Bausteinsicht: model lock files (commit .bausteinsicht-sync, not these)"
 )
 
+// lockIsIgnored reports whether the .gitignore content already ignores the model
+// lock file. Git ignores trailing spaces but keeps leading ones as part of the
+// pattern, so only trailing whitespace is trimmed. A later "!" rule that
+// re-includes the lock file undoes the ignore, so it counts as not ignored.
+func lockIsIgnored(content string) bool {
+	ignored := false
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimRight(line, " \t\r")
+		switch {
+		case line == lockIgnorePattern:
+			ignored = true
+		case strings.HasPrefix(line, "!") && (strings.Contains(line, ".jsonc.lock") || strings.Contains(line, "*.lock")):
+			ignored = false
+		}
+	}
+	return ignored
+}
+
 // ensureLockIgnored makes sure the .gitignore at path ignores the model lock
 // file. It creates the file when it is missing and appends the pattern when an
 // existing file does not list it yet, keeping everything that is already there.
@@ -32,10 +50,8 @@ func ensureLockIgnored(path string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", path, err)
 	}
-	for _, line := range strings.Split(string(existing), "\n") {
-		if strings.TrimSpace(line) == lockIgnorePattern {
-			return "unchanged", nil
-		}
+	if lockIsIgnored(string(existing)) {
+		return "unchanged", nil
 	}
 	var add bytes.Buffer
 	if len(existing) > 0 && !bytes.HasSuffix(existing, []byte("\n")) {
